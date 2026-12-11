@@ -3,54 +3,82 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { IconType } from "react-icons";
 import {
   FiHome,
   FiGrid,
-  FiDatabase,
+  FiBriefcase,
   FiCheckSquare,
+  FiEdit3,
+  FiCopy,
+  FiBarChart2,
+  FiTarget,
+  FiFileText,
+  FiClock,
+  FiMessageSquare,
+  FiUserCheck,
+  FiChevronDown,
   FiMenu,
   FiX,
 } from "react-icons/fi";
 
 const BRAND = "Employee Portal"; // swap for your app name
 
-const groups = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: IconType;
+  /** Links shown under this item in a collapsible group */
+  children?: NavItem[];
+};
+
+const groups: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
     items: [
       { href: "/", label: "Home", icon: FiHome },
       { href: "/employeedashboard", label: "Dashboard", icon: FiGrid },
-      { href: "/workspace", label: "Workspace", icon: FiDatabase },
       {
-        href: "/validation-results",
-        label: "Validation results",
-        icon: FiCheckSquare,
-      },
-      { href: "/data-cleaning", label: "Data Cleaning", icon: FiDatabase },
-      {
-        href: "/duplicate-review",
-        label: "Duplicate Review",
-        icon: FiDatabase,
-      },
-      {
-        href: "/data-quality",
-        label: "Data Quality",
-        icon: FiDatabase,
-      },
-      {
-        href: "/tasksAndTargets",
-        label: "Tasks And Targets",
-        icon: FiDatabase,
+        href: "/workspace",
+        label: "Workspace",
+        icon: FiBriefcase,
+        children: [
+          {
+            href: "/validation-results",
+            label: "Validation results",
+            icon: FiCheckSquare,
+          },
+          { href: "/data-cleaning", label: "Data Cleaning", icon: FiEdit3 },
+          {
+            href: "/duplicate-review",
+            label: "Duplicate Review",
+            icon: FiCopy,
+          },
+          { href: "/data-quality", label: "Data Quality", icon: FiBarChart2 },
+        ],
       },
       {
         href: "/workReport",
-        label: "work Report",
-        icon: FiDatabase,
-      },
-      {
-        href: "/work-history",
-        label: "Work History",
-        icon: FiDatabase,
+        label: "My Work",
+        icon: FiFileText,
+        children: [
+          { href: "/work-history", label: "Work History", icon: FiClock },
+          {
+            href: "/tasksAndTargets",
+            label: "Tasks And Targets",
+            icon: FiTarget,
+          },
+          {
+            href: "/Attachments-comments",
+            label: "Attachment/comments",
+            icon: FiMessageSquare,
+          },
+          {
+            href: "/approval-workflow",
+            label: "Approval-Workflow",
+            icon: FiUserCheck,
+          },
+        ],
       },
     ],
   },
@@ -62,6 +90,42 @@ function SidebarContent({ pathname }: { pathname: string }) {
     href === "/"
       ? pathname === "/"
       : pathname === href || pathname.startsWith(`${href}/`);
+
+  const hasActiveChild = (item: NavItem) =>
+    !!item.children?.some((c) => isActive(c.href));
+
+  // Groups with an active child start open. People can still open or close them.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      groups
+        .flatMap((g) => g.items)
+        .filter((i) => i.children)
+        .map((i) => [i.href, isActive(i.href) || hasActiveChild(i)]),
+    ),
+  );
+
+  // Open the group automatically when the person navigates into it
+  useEffect(() => {
+    const active = groups
+      .flatMap((g) => g.items)
+      .filter((i) => i.children && (isActive(i.href) || hasActiveChild(i)))
+      .map((i) => i.href);
+    if (active.length > 0) {
+      setOpenGroups((prev) => {
+        const next = { ...prev };
+        active.forEach((href) => (next[href] = true));
+        return next;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  const linkClass = (active: boolean) =>
+    `flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
+      active
+        ? "bg-white text-black"
+        : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
+    }`;
 
   return (
     <div className="flex h-full flex-col">
@@ -92,22 +156,89 @@ function SidebarContent({ pathname }: { pathname: string }) {
               </p>
             )}
             <ul className="flex flex-col gap-1">
-              {group.items.map(({ href, label, icon: Icon }) => (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    aria-current={isActive(href) ? "page" : undefined}
-                    className={`flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
-                      isActive(href)
-                        ? "bg-white text-black"
-                        : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
-                    }`}
-                  >
-                    <Icon size={20} aria-hidden="true" />
-                    {label}
-                  </Link>
-                </li>
-              ))}
+              {group.items.map((item) => {
+                const { href, label, icon: Icon, children } = item;
+
+                if (!children) {
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        aria-current={isActive(href) ? "page" : undefined}
+                        className={linkClass(isActive(href))}
+                      >
+                        <Icon size={20} aria-hidden="true" />
+                        {label}
+                      </Link>
+                    </li>
+                  );
+                }
+
+                const open = !!openGroups[href];
+                const childActive = hasActiveChild(item);
+                const submenuId = `submenu-${label.toLowerCase().replace(/\s+/g, "-")}`;
+                // The parent is filled only when its own page is open, not when a child page is
+                const parentActive = isActive(href) && !childActive;
+
+                return (
+                  <li key={href}>
+                    <div className="flex items-center gap-1">
+                      <Link
+                        href={href}
+                        aria-current={parentActive ? "page" : undefined}
+                        className={`${linkClass(parentActive)} flex-1 ${
+                          childActive ? "text-white" : ""
+                        }`}
+                      >
+                        <Icon size={20} aria-hidden="true" />
+                        {label}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenGroups((prev) => ({ ...prev, [href]: !open }))
+                        }
+                        aria-expanded={open}
+                        aria-controls={submenuId}
+                        aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                      >
+                        <FiChevronDown
+                          size={18}
+                          aria-hidden="true"
+                          className={`transition-transform motion-reduce:transition-none ${
+                            open ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {open && (
+                      <ul
+                        id={submenuId}
+                        className="ml-6 mt-1 flex flex-col gap-1 border-l border-neutral-800 pl-3"
+                      >
+                        {children.map(
+                          ({ href: cHref, label: cLabel, icon: CIcon }) => (
+                            <li key={cHref}>
+                              <Link
+                                href={cHref}
+                                aria-current={
+                                  isActive(cHref) ? "page" : undefined
+                                }
+                                className={`${linkClass(isActive(cHref))} py-2 text-sm`}
+                              >
+                                <CIcon size={18} aria-hidden="true" />
+                                {cLabel}
+                              </Link>
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}
